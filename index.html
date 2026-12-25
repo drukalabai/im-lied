@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Я сейчас глу! — игра</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #111222; color: #f6f2ff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 15% 0%, #44306b 0%, transparent 52%), #111222; }
+    main { max-width: 1050px; margin: auto; padding: 48px 24px; }
+    .tag { color: #c5aaff; font-size: .8rem; letter-spacing: .17em; text-transform: uppercase; font-weight: 700; }
+    h1 { font-size: clamp(2.7rem, 8vw, 5.5rem); letter-spacing: -.065em; line-height: 1; margin: 12px 0; }
+    p { line-height: 1.6; }
+    .intro { color: #d1c9e5; max-width: 650px; font-size: 1.15rem; }
+    .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 32px; }
+    .card { background: #222239; border: 1px solid #46415d; border-radius: 24px; padding: 24px; }
+    h2 { margin: 0 0 8px; font-size: 1.5rem; }
+    .muted { color: #c1b9d5; }
+    .wheel-wrap { position: relative; max-width: 290px; margin: 24px auto; }
+    .pointer { position: absolute; z-index: 1; top: -9px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 12px solid transparent; border-right: 12px solid transparent; border-top: 23px solid #fff; }
+    .wheel { width: 100%; aspect-ratio: 1; border: 5px solid #ede4ff; border-radius: 50%; overflow: hidden; background: conic-gradient(#7547b9 0 90deg, #a93878 90deg 180deg, #286a9e 180deg 270deg, #287d70 270deg 360deg); transition: transform 3s cubic-bezier(.12,.65,.13,1); }
+    .wheel span { position: absolute; left: 50%; top: 50%; width: 55px; text-align: center; font-weight: 800; color: white; transform: translate(-50%,-50%) rotate(var(--angle)) translateY(clamp(-95px,-9vw,-65px)) rotate(calc(-1 * var(--angle))); }
+    button, .button { font: inherit; font-weight: 700; border: 0; border-radius: 12px; padding: 13px 18px; cursor: pointer; background: #c6a9ff; color: #201334; text-decoration: none; display: inline-block; }
+    button:hover, .button:hover { filter: brightness(1.1); }
+    button:disabled { opacity: .5; cursor: default; }
+    .secondary { background: #36334e; color: #f6f2ff; border: 1px solid #57516e; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .result { min-height: 1.6em; color: #e2cfff; font-weight: 700; }
+    .stack { display: grid; gap: 16px; align-content: start; }
+    dialog { width: min(720px, 94vw); max-height: 85vh; overflow: auto; background: #222239; color: #f6f2ff; border: 1px solid #57516e; border-radius: 20px; padding: 24px; }
+    dialog::backdrop { background: #090914bb; }
+    .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; position: sticky; top: -24px; background: #222239; padding: 12px 0; }
+    #rules { overflow-wrap: anywhere; }
+    #rules h1 { font-size: 2rem; }
+    #rules h2 { margin-top: 24px; }
+    #rules li { margin: 7px 0; line-height: 1.5; }
+    .timer-display { font-size: clamp(3rem, 9vw, 5rem); font-variant-numeric: tabular-nums; font-weight: 800; margin: 12px 0; line-height: 1.2; }
+    .timer-display.finished { color: #ff9bb4; }
+    :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+    @media (max-width: 700px) { main { padding: 30px 16px; } .layout { grid-template-columns: 1fr; } .card { padding: 18px; } }
+    @media (prefers-reduced-motion: reduce) { .wheel { transition: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="tag">Игровой стол</div>
+    <h1>Я сейчас глу! 🤥</h1>
+    <p class="intro">Тебе рассказывают историю. Ты веришь каждому слову? Крути колесо истины, задавай вопросы и ищи ложь в деталях.</p>
+    <div class="layout">
+      <section class="card">
+        <h2>🎡 Колесо истины</h2>
+        <p class="muted">Узнай, какая доля ответов должна быть правдивой в этом раунде.</p>
+        <div class="wheel-wrap">
+          <div class="pointer" aria-hidden="true"></div>
+          <div class="wheel" id="wheel" aria-hidden="true">
+            <span style="--angle:45deg">25%</span>
+            <span style="--angle:135deg">50%</span>
+            <span style="--angle:225deg">75%</span>
+            <span style="--angle:315deg">100%</span>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="spin">Крутить</button>
+          <button id="reset" class="secondary">Новый раунд</button>
+        </div>
+        <p class="result" id="result" aria-live="polite">Колесо готово.</p>
+      </section>
+      <div class="stack">
+        <section class="card">
+          <h2>⏱️ Время на ответ</h2>
+          <p class="muted">Как только вопрос прозвучал, запускай минуту.</p>
+          <div class="timer-display" id="timer-display" role="timer" aria-label="Осталось времени">01:00</div>
+          <div class="actions">
+            <button id="timer-start">Старт</button>
+            <button id="timer-reset" class="secondary">Сброс</button>
+          </div>
+          <p class="result" id="timer-status" aria-live="polite">Готов к ответу.</p>
+        </section>
+        <section class="card">
+          <h2>📖 Правила игры</h2>
+          <p class="muted">Как отвечать, что значит «Я сейчас лгу» и как считать очки.</p>
+          <button id="open-rules">Открыть инструкцию</button>
+          <a class="button secondary" href="README.md" target="_blank" rel="noopener">README.md ↗</a>
+        </section>
+        <section class="card">
+          <h2>⚖️ Колесо «да/нет»</h2>
+          <p class="muted">Когда мнения разошлись, сформулируйте вопрос с ответом «да» или «нет» и откройте внешнее колесо. Если доступны три варианта, оставьте только два.</p>
+          <a class="button" href="https://theyesnowheel.com/" target="_blank" rel="noopener noreferrer">Перейти к колесу ↗</a>
+        </section>
+      </div>
+    </div>
+  </main>
+  <dialog id="rules-dialog">
+    <div class="dialog-head"><strong>Инструкция</strong><button class="secondary" id="close-rules">Закрыть</button></div>
+    <article id="rules"></article>
+  </dialog>
+  <script>
+    const embeddedReadme = "# Я сейчас глу!\r\n\r\n🎮 [Играть в браузере](https://drukalabai.github.io/im-lied/) · [Открыть index.html](index.html)\r\n\r\n## Введение\r\n\r\nТебе рассказывают историю. Всё звучит убедительно. И вдруг ты слышишь «Я сейчас лгу». Где же правда?\r\n\r\nЭта фраза напоминает парадокс лжеца. В игре она привязана к конкретному утверждению. Попробуй догадаться, к какому!\r\n\r\n**Если человек искренне верит в свои слова, но помнит факт неточно, он лжёт?**\r\n\r\nДаже при 100% истины можно что-то забыть. Допустим, четыре ответа точные, а пятый — приблизительный. За полноту можно поставить 4,5 из 5. А поверит ли тебе оппонент? Это уже другой вопрос.\r\n\r\nСлушай, замечай детали, сомневайся. Что произошло на самом деле и во что ты готов поверить?\r\n\r\n## Правила игры\r\n\r\nВ каждом раунде один игрок отвечает на вопросы, а оппонент пытается распознать ложь.\r\n\r\n### 1. Подготовка\r\n\r\n- Подготовьте 5–10 вопросов и секундомер. На каждый ответ даётся ровно 1 минута. Запускайте секундомер, когда вопрос прозвучал.\r\n- Откройте колесо истины с секторами 25%, 50%, 75% и 100%, а также колесо «да/нет».\r\n- Подготовьте ИИ для проверки фактов и карточки с заданиями. Оппонент заранее выбирает пул карточек на раунд и карточку для проигравшего.\r\n\r\n### 2. Колесо истины\r\n\r\nПеред вопросами игрок крутит колесо. Выпавший процент задаёт долю правды в ответах. Если результат не устраивает, можно один раз перекрутить колесо. Второй результат окончательный.\r\n\r\n### 3. Ответы и сигнал «Я сейчас лгу»\r\n\r\n- Игрок старается убедить оппонента, что говорит правду. Оппонент следит за эмоциями, интонацией и нестыковками. При 100% истины все ответы должны быть правдивыми.\r\n- В какой-то момент игрок произносит «Я сейчас лгу», указывая, что прозвучало ложное утверждение. Оппонент пытается понять, какое именно.\r\n- Сигнал нужно привязать к конкретному факту или утверждению, прозвучавшему в игре. Нельзя смешивать правду и ложь в одном утверждении или уходить в пустые оговорки.\r\n- «Я забыл» можно сказать о второстепенной детали, которая не влияет на игру и победу. Уходить так от ответа нельзя.\r\n\r\n### 4. Проверка и спорные решения\r\n\r\nПосле раунда или при разборе спорных моментов передайте ИИ утверждения и известные игроку факты. ИИ поможет найти противоречия. Без независимых подтверждений он не сможет проверить личные воспоминания.\r\n\r\nЕсли спор затянулся, можно крутить колесо «да/нет». Например, чтобы решить, засчитать ли привязку сигнала к факту или разрешить ли дополнительное условие.\r\n\r\n### 5. Очки и задания\r\n\r\nЕсли оппонент выигрывает раунд и угадывает, где была ложь, а где правда, он получает 1 очко. Проигравший выполняет задание с карточки, выбранной перед началом раунда.\r\n\r\n### Что стоит согласовать перед игрой\r\n\r\nДоговоритесь, как считать долю истины при 5–10 вопросах, как оценивать приблизительные ответы, кто побеждает при частичном угадывании и нужен ли сигнал при 100% истины.\r\n";
+    const dialog = document.querySelector('#rules-dialog');
+    const rules = document.querySelector('#rules');
+    function renderRules(md) {
+      rules.replaceChildren();
+      let list = null;
+      for (const line of md.split(/\r?\n/)) {
+        const heading = line.match(/^(#{1,6})\s+(.+)$/);
+        const item = line.match(/^[-*]\s+(.+)$/);
+        if (!line.trim()) { list = null; continue; }
+        if (item) {
+          if (!list) { list = document.createElement('ul'); rules.append(list); }
+          const li = document.createElement('li'); li.textContent = item[1]; list.append(li);
+        } else {
+          list = null;
+          const el = document.createElement(heading ? 'h' + heading[1].length : 'p');
+          el.textContent = heading ? heading[2] : line;
+          rules.append(el);
+        }
+      }
+    }
+    document.querySelector('#open-rules').onclick = async () => {
+      renderRules(embeddedReadme);
+      dialog.showModal();
+      if (location.protocol !== 'file:') {
+        try {
+          const response = await fetch('README.md', { cache: 'no-cache' });
+          if (response.ok) renderRules(await response.text());
+        } catch (_) { /* Embedded copy remains available. */ }
+      }
+    };
+    document.querySelector('#close-rules').onclick = () => dialog.close();
+    const wheel = document.querySelector('#wheel');
+    const spin = document.querySelector('#spin');
+    const reset = document.querySelector('#reset');
+    const result = document.querySelector('#result');
+    let rotation = 0, spins = 0, busy = false;
+    spin.onclick = () => {
+      if (busy || spins >= 2) return;
+      busy = true; spin.disabled = true; reset.disabled = true;
+      const index = Math.floor(Math.random() * 4);
+      const target = (360 - (index * 90 + 45)) % 360;
+      rotation += 360 * 5 + ((target - rotation % 360 + 360) % 360);
+      wheel.style.transform = 'rotate(' + rotation + 'deg)';
+      result.textContent = 'Колесо вращается…';
+      setTimeout(() => {
+        spins++; busy = false; reset.disabled = false;
+        result.textContent = 'Истина — ' + [25,50,75,100][index] + '%';
+        spin.textContent = spins === 1 ? 'Перекрутить один раз' : 'Перекрут завершён';
+        spin.disabled = spins >= 2;
+      }, 3050);
+    };
+    reset.onclick = () => {
+      if (busy) return;
+      spins = 0; spin.disabled = false; spin.textContent = 'Крутить';
+      result.textContent = 'Новый раунд. Колесо готово.';
+    };
+    const timerDisplay = document.querySelector('#timer-display');
+    const timerStart = document.querySelector('#timer-start');
+    const timerStatus = document.querySelector('#timer-status');
+    let remaining = 60000, deadline = 0, timerInterval = null;
+    function showTime() {
+      const seconds = Math.ceil(remaining / 1000);
+      timerDisplay.textContent = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
+      timerDisplay.classList.toggle('finished', remaining === 0);
+    }
+    function updateTimer() {
+      remaining = Math.max(0, deadline - Date.now());
+      showTime();
+      if (remaining === 0) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+        timerStart.textContent = 'Ещё минута';
+        timerStatus.textContent = 'Время вышло!';
+      }
+    }
+    timerStart.onclick = () => {
+      if (timerInterval !== null) {
+        updateTimer();
+        if (timerInterval === null) return;
+        clearInterval(timerInterval);
+        timerInterval = null;
+        timerStart.textContent = 'Продолжить';
+        timerStatus.textContent = 'Пауза.';
+      } else {
+        if (remaining === 0) remaining = 60000;
+        deadline = Date.now() + remaining;
+        timerStart.textContent = 'Пауза';
+        timerStatus.textContent = 'Время идёт…';
+        showTime();
+        timerInterval = setInterval(updateTimer, 100);
+      }
+    };
+    document.querySelector('#timer-reset').onclick = () => {
+      clearInterval(timerInterval);
+      timerInterval = null; remaining = 60000;
+      timerStart.textContent = 'Старт';
+      timerStatus.textContent = 'Готов к ответу.';
+      showTime();
+    };
+  </script>
+</body>
+</html>
+
